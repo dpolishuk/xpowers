@@ -4,8 +4,28 @@ All notable changes to XPowers are documented in this file.
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-09
+
 ### Added
-- **ZCode host support** in both installers (`scripts/install.sh --zcode`, `bun scripts/install.ts --hosts zcode`): installs skills to `~/.zcode/skills` and slash commands to `~/.zcode/commands` with manifest-tracked uninstall. Agents and hooks are not installed (ZCode loads them from plugins only).
+- **ZCode host support** in both installers (`scripts/install.sh --zcode`, `bun scripts/install.ts --hosts zcode`): installs skills to `~/.zcode/skills` and slash commands to `~/.zcode/commands` with manifest-tracked uninstall. Agents and hooks are not installed (ZCode loads them from plugins only). (#63)
+- **Antigravity CLI (`agy`) host support** in both installers, using the native plugin registry for install, status, and uninstall, with portable time limits on CLI operations. (#59)
+- **Agent model tiers for Claude Code**: all 16 agents now pin an explicit tier — `inherit` (4), `sonnet` (8), `haiku` (4) — so mechanical subagent work no longer uses the parent session's premium model. Includes a tier guard test and synced model-configuration docs. (#65)
+- **Acceptance gate for `tm`** (opt-in `.xpowers/acceptance.json`, `br` backend): `tm acceptance run|check TASK` records and checks verification evidence; guarded `tm close` refuses missing, failed, incomplete, or stale evidence. (#70)
+- Acceptance gate now fingerprints internal directory symlinks, and XPowers enables its own acceptance policy (Node tests, wrapper sync, lint). (#71)
+- **Optional Codex routing** (`scripts/setup-codex-routing.sh`): Astra coordinates and accepts work, Terra implements and independently verifies ordinary changes, Sol handles risky or escalated implementation with a separate reviewer. Includes preview, guarded backup/restore, and relocation-aware restore. (#69)
+- **Optional Claude Code coordinator routing** (`scripts/setup-claude-routing.sh`, `scripts/claude-routing/`): project-local routing profile with presets `opus`, `fable-review`, and `fable-coordinator`, `/routing-on`, `/routing-off`, `/routing-smoke-test`, and `PreToolUse` guards that restrict coordinator writes and read-only shell/Git queries. (#68)
+
+### Changed
+- XPowers repository task backend switched from `bd` to Beads Rust (`br`, `tm.backend: br` in `.beads/config.yaml`); README, AGENTS.md, and QUICKSTART updated. (03c4663)
+
+### Fixed
+- Read-only reviewer agents (`security-scanner`, `review-quality`, `review-simplification`, `review-documentation`) now have a **Tool contract**: shell-only steps are adapted or reported as `VERDICT: INCONCLUSIVE` instead of ending as an empty "completed" run. (#66)
+- Tool-restricted agents: `tools:` frontmatter converted to the documented list form and malformed `disallowedTools:` maps removed, fixing agents that finished instantly with garbled output and zero tool calls. (#72)
+- OpenCode plugins hardened against real SDK hook payloads and session events: correct argument field in post-tool hooks, no double-counting in the context gauge, consistent Slow Mode previews, Git Guard confirms commits via exit metadata and HEAD and limits session auto-commits to session paths, Task Monitor cleans up timers on disposal. (#54)
+
+### Security
+- Patched vulnerable `js-yaml` (4.3.2) and `brace-expansion` (5.0.12) dependencies. (#67)
+- `npm audit fix` for `cross-spawn` (critical, command injection on Windows) and `minimatch` (moderate); `npm audit` reports 0 vulnerabilities. (#73)
 
 ## [2.14.2] - 2026-06-18
 
