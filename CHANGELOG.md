@@ -4,6 +4,11 @@ All notable changes to XPowers are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **`handling-large-inputs` skill**: convert PDFs/logs/large files to text on disk and read targeted slices with grep/sed/head/tail; send long command output to a log file and inspect the exit code and tail. Shipped to Claude Code, OpenCode (`xpowers-handling-large-inputs`), Kimi Code, Kimi/Codex (`.kimi/skills`, generated `codex-skill-*` wrapper), Gemini and Pi; registered in `hooks/skill-rules.json`. Motivated by Freehand (arXiv 2612.02442), where keeping bulky inputs out of the conversation drove most of the cost reduction.
+- **Context meter** (`hooks/post-tool-use/05-context-meter.js`, Claude Code): after every tool call the agent sees one line with turn, context tokens and %, cumulative tokens, cost and elapsed time; past 50% (configurable) it adds a hint to move bulky output to files and `/compact` at the next task boundary. Uses Claude Code's own context % and cost from the status line when available, otherwise the session transcript. Never blocks a tool; disable with `XPOWERS_METER=0`.
+- **OpenCode context gauge meter**: the gauge plugin appends the same one-line meter to each tool result, using OpenCode's recorded per-step tokens and cost (`toolFooter`, `footerCompactAt` in `context-gauge-config.json`).
+
 ## [2.15.0] - 2026-12-09
 
 ### Added

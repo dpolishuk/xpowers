@@ -244,6 +244,38 @@ These investigations are unnecessary when pre-commit hooks enforce quality stand
 
 **Related skills:** `verification-before-completion`, `debugging-with-tools` both document the pre-commit hook assumption.
 
+**File:** `hooks/post-tool-use/05-context-meter.js`
+**Purpose:** Freehand-style context/cost meter shown to the agent after every tool call
+**Matcher:** `*` (all tools), 5 s timeout
+**Output:** `{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "[xpowers meter] ..."}}`, or `{}` when it has nothing to report
+
+Example line:
+
+```
+[xpowers meter] turn 12 | context 84k tokens (42% of 200k) | in 1.2M (cached 1.1M) out 23k | $1.84 | 6.3 min
+```
+
+**How it works:**
+1. Reads Claude Code's own `context_window.used_percentage` and `cost.total_cost_usd` from the per-session cache written by `scripts/xpowers-statusline.sh` (`$XDG_STATE_HOME/xpowers/meter/<session>.json`, ignored when older than 10 minutes)
+2. Sums usage from the session transcript (`transcript_path`); transcripts over 20 MB are read from the tail only and the turn count is shown as `N+`
+3. Prices tokens only for models with a known list price (Opus 5.5) or when `XPOWERS_METER_PRICE` is set; otherwise prints `$ n/a`
+4. At or above `XPOWERS_METER_COMPACT_PCT` (default 50) it appends: send long output to files, read slices with grep/tail (`handling-large-inputs`), run `/compact` at the next task boundary
+
+**Safety:** never blocks or rewrites a tool call; any error prints `{}` and exits 0. The line never contains the markers `02-block-bd-truncation.py` / `block-beads-direct-read.py` deny on, and it is added as context, so other hooks never see it in their input.
+
+**Environment:**
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `XPOWERS_METER` | on | `0`/`off`/`false` disables the meter |
+| `XPOWERS_METER_CONTEXT_LIMIT` | 200000 (1M for `[1m]` models) | Context window used for the % when the status line cache is missing |
+| `XPOWERS_METER_COMPACT_PCT` | 50 | Percent at which the compact hint appears |
+| `XPOWERS_METER_PRICE` | unset | `in,cacheRead,cacheWrite5m,cacheWrite1h,out` USD per million tokens |
+
+**OpenCode:** the `xpowers-context-gauge` plugin appends the same kind of line to each tool result (`toolFooter`, `footerCompactAt` in `.opencode/context-gauge-config.json`).
+
+**Background:** Freehand (arXiv 2612.02442) shows the model its context, cost, and time after each step; the Claude Code port in `dolphin278/freehand-ports` (microsoft/FreeHand#94) used the same PostToolUse approach.
+
 ### Stop Hook
 
 **File:** `hooks/stop/10-gentle-reminders.sh`
