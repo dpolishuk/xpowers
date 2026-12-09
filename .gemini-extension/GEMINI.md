@@ -34,6 +34,7 @@ Skills are available through Gemini’s extension skill system. When you need st
 7. **refactoring-safely** - Test-preserving transformations
 8. **sre-task-refinement** - Apply Google Fellow SRE scrutiny
 9. **verification-before-completion** - Evidence before claims
+10. **handling-large-inputs** - Keep big files, PDFs, and logs on disk; read targeted slices
 
 ### Using Agents
 
