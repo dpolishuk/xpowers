@@ -152,7 +152,7 @@ adapter declares a binding per capability.
 | `load-skill` | native | `Skill` tool, `xpowers:<name>` | skill tool `skills_xpowers_<name>` | `/skill:<name>` | `/skill:<name>` | read `SKILL.md` from disk | MCP `skills-server` tool | extension skill loader | native skills |
 | `ask` | native | `AskUserQuestion` | question runtime (`opencode-question-runtime.ts`) | to verify | prose blocks | prose `Question:/Options:/Priority:` | prose | Pi brainstorm TUI tool | prose |
 | `todo` | native | `TodoWrite` | todo tool | `SetTodoList` | `SetTodoList` | checklist in reply | checklist in reply | to verify | to verify |
-| `dispatch` | native | `Task()` / agents | OpenCode agents | `Task` (subagents in `xpowers.yaml`) | `Agent` (`run_in_background`) | `spawn_agent` (+ `multi_tool_use.parallel`) | agents via MCP `agents-server` | `subagent` tool (pi-subagents) | unsupported (no native agents without a ZCode plugin; see below) |
+| `dispatch` | native | `Task()` / agents | OpenCode agents | `Task` (subagents in `xpowers.yaml`) | `Agent` (`run_in_background`) | `spawn_agent` (+ `multi_tool_use.parallel`) | unsupported (MCP `agents-server` only returns agent prompt text; prose fallback: fetch the agent prompt and follow it in the current session; see below) | `subagent` tool (pi-subagents) | unsupported (no native agents without a ZCode plugin; see below) |
 | `schedule` | native | `ScheduleWakeup` (execute-ralph-cc) | unsupported → `execute-ralph` | to verify | unsupported | unsupported | unsupported | Ralph dashboard loop | unsupported |
 | `task` | exec | `tm` | `tm` | `tm` | `tm` | `tm` | MCP `tm-server` or `tm` | `tm-tools.ts` or `tm` | `tm` |
 | `guard` | exec | hooks.json | plugin → kernel | to verify | config.toml hooks | none (advisory) | none (advisory) | hooks-pipeline | none (advisory) |
@@ -181,6 +181,19 @@ text, and loading one does not launch a subagent. README.md says native agents
 and hooks "require a ZCode plugin and are not installed here". The binding is
 therefore `unsupported`. Whether a wrapper can serve as a prose fallback
 (following the agent prompt in the current session) is to verify.
+
+Gemini / Antigravity `dispatch`: `.gemini-extension/mcp/agents-server.js` is an
+agent lookup, not a way to launch subagents. Its `agent_*` tools take no
+arguments (`inputSchema` has empty `properties` and `required`), and
+`handleToolsCall()` returns the agent file text (`agent.content`) without
+starting an agent or running a task. Antigravity imports the same
+`.gemini-extension/`, so it is affected too. Treating this as native dispatch
+would make orchestration skills load an agent prompt into the current session
+instead of delegating the work, which loses the context isolation that
+workflows such as `execute-ralph` rely on. The binding is therefore
+`unsupported` until a real dispatch mechanism is verified. The prose fallback
+is to fetch the agent prompt and follow it in the current session. This matches
+the implementation in PR #77 (`kernel/capabilities.yaml`).
 
 ### 3.3 Adapter interface (proposal, TypeScript)
 
