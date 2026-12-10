@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process"
 import { cp, mkdir, readFile, readdir, rm, writeFile, symlink, unlink, stat, lstat, rename, chmod } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
+import kernelAdapters from "../kernel/adapters/index.js"
 
 // ---------------------------------------------------------------------------
 // Version
@@ -188,19 +189,11 @@ const formatConflictMessage = (conflicts: ConflictInstall[]): string => [
 // Host Configurations (data-driven, not 5x functions)
 // ---------------------------------------------------------------------------
 
-const HOSTS: HostConfig[] = [
-  {
-    id: "claude",
-    name: "Claude Code",
-    detect: () => existsSync(join(homedir(), ".claude")),
-    targetDir: () => join(homedir(), ".claude"),
-    sources: {
-      skills: { from: "skills", exclude: ["common-patterns"] },
-      agents: { from: "agents", exclude: ["CLAUDE.md"] },
-      commands: { from: "commands" },
-      hooks: { from: "hooks" },
-    },
-    availableFeatures: ["memsearch", "statusline", "graphify", "claude-mem"],
+// Host descriptors (id, name, detect, targetDir, sources, availableFeatures)
+// live in kernel/adapters/* so the `xpowers` CLI and this installer share them.
+// Installer side effects stay here, keyed by host id.
+const HOST_HOOKS: Record<string, Pick<HostConfig, "postInstall" | "postUninstall">> = {
+  claude: {
     postInstall: async (targetDir) => {
       // Copy statusline script
       const src = join(REPO_ROOT, "scripts", "xpowers-statusline.sh")
@@ -209,19 +202,7 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "opencode",
-    name: "OpenCode",
-    detect: () => existsSync(join(xdgConfig(), "opencode")),
-    targetDir: () => join(xdgConfig(), "opencode"),
-    sources: {
-      skills: { from: ".opencode/skills", pattern: "xpowers-*|beads-*" },
-      agents: { from: ".opencode/agents" },
-      commands: { from: ".opencode/commands" },
-      plugins: { from: ".opencode/plugins" },
-      scripts: { from: ".opencode/scripts" },
-    },
-    availableFeatures: ["memsearch", "supermemory", "routing-wizard", "graphify", "claude-mem"],
+  opencode: {
     postInstall: async (targetDir) => {
       // Copy package.json and run bun install
       const pkgSrc = join(REPO_ROOT, ".opencode", "package.json")
@@ -239,21 +220,7 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "kimi",
-    name: "Kimi CLI",
-    detect: () => existsSync(join(xdgConfig(), "agents")) || existsSync(join(homedir(), ".kimi")),
-    targetDir: () => {
-      // Prefer XDG agents path (modern); fall back to ~/.kimi only if it exists and XDG doesn't
-      if (existsSync(join(xdgConfig(), "agents"))) return join(xdgConfig(), "agents")
-      if (existsSync(join(homedir(), ".kimi"))) return join(homedir(), ".kimi")
-      return join(xdgConfig(), "agents") // default to XDG on fresh machines
-    },
-    sources: {
-      skills: { from: ".kimi/skills" },
-      agents: { from: ".kimi/agents" },
-    },
-    availableFeatures: [],
+  kimi: {
     postInstall: async (targetDir) => {
       // Copy top-level config files to target dir
       for (const f of ["xpowers.yaml", "xpowers-system.md"]) {
@@ -289,13 +256,7 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "kimi_code",
-    name: "Kimi Code CLI",
-    detect: () => existsSync(join(homedir(), ".kimi-code")) || existsSync(join(xdgConfig(), "kimi-code")) || commandExists("kimi"),
-    targetDir: () => process.env.KIMI_CODE_HOME || join(homedir(), ".kimi-code"),
-    sources: {},
-    availableFeatures: [],
+  kimi_code: {
     postInstall: async (target, installedFiles) => {
       // Determine which fallback skills (if any) are already owned by a
       // previous XPowers install, so we can refresh them safely or remove them
@@ -450,13 +411,7 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "gemini",
-    name: "Gemini CLI",
-    detect: () => commandExists("gemini"),
-    targetDir: () => join(REPO_ROOT, ".gemini-extension"),
-    sources: {},
-    availableFeatures: ["graphify", "claude-mem"],
+  gemini: {
     postInstall: async () => {
       if (!commandExists("gemini")) {
         throw new Error("gemini CLI not found — cannot install extension")
@@ -471,21 +426,7 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "antigravity",
-    name: "Antigravity CLI",
-    detect: () => {
-      if (!commandExists("agy")) return false
-      try {
-        runAntigravity(["--version"], 2000)
-        return true
-      } catch {
-        return false
-      }
-    },
-    targetDir: () => join(homedir(), ".xpowers", "hosts", "antigravity"),
-    sources: {},
-    availableFeatures: ["graphify"],
+  antigravity: {
     postInstall: async (targetDir) => {
       if (!commandExists("agy")) throw new Error("agy (Antigravity CLI) not found — cannot install plugin")
       await mkdir(targetDir, { recursive: true })
@@ -496,15 +437,7 @@ const HOSTS: HostConfig[] = [
       runAntigravity(["plugin", "uninstall", "xpowers"], 5000)
     },
   },
-  {
-    id: "pi",
-    name: "Pi Agent",
-    detect: () => commandExists("pi"),
-    targetDir: () => join(homedir(), ".pi", "agent"),
-    sources: {
-      "extensions/xpowers": { from: ".pi/extensions/xpowers", exclude: ["routing.json"] },
-    },
-    availableFeatures: ["memsearch", "graphify"],
+  pi: {
     postInstall: async (targetDir) => {
       const extDir = join(targetDir, "extensions", "xpowers")
 
@@ -582,21 +515,17 @@ const HOSTS: HostConfig[] = [
       }
     },
   },
-  {
-    id: "zcode",
-    name: "ZCode",
-    detect: () => existsSync(join(homedir(), ".zcode")),
-    targetDir: () => join(homedir(), ".zcode"),
-    // Native agents/hooks are plugin-only. Expose agent prompts as wrapper
-    // skills through the same transactional copy path as ordinary skills.
-    sources: {
-      skills: { from: "skills" },
-      agentWrappers: { from: ".agents/skills", pattern: "codex-agent-*", target: "skills" },
-      commands: { from: "commands" },
-    },
-    availableFeatures: [],
-  },
-]
+}
+
+const HOSTS: HostConfig[] = kernelAdapters.adaptersForInstaller("install.ts").map((adapter: HostConfig) => ({
+  id: adapter.id,
+  name: adapter.name,
+  detect: adapter.detect,
+  targetDir: adapter.targetDir,
+  sources: adapter.sources,
+  availableFeatures: adapter.availableFeatures,
+  ...HOST_HOOKS[adapter.id],
+}))
 
 // ---------------------------------------------------------------------------
 // Feature Configurations

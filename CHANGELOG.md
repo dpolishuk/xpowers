@@ -4,6 +4,9 @@ All notable changes to XPowers are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **`xpowers` CLI, read-only kernel** (`bin/xpowers`, step 1 of the CLI kernel design): `hosts`, `caps`, `bind` and `doctor`, all with `--json` and `--host <id>`. Host descriptors moved from `scripts/install.ts` into `kernel/adapters/*` (installer behavior unchanged), and `kernel/capabilities.yaml` records the capability-to-binding matrix for all nine harnesses, with unconfirmed cells marked `unverified`. Gemini and Antigravity `dispatch` is recorded as unsupported: their MCP `agents-server` returns agent prompt text and does not launch subagents.
+
 ## [2.15.0] - 2026-12-09
 
 ### Added

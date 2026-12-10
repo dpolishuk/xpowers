@@ -1,0 +1,176 @@
+# XPowers capability registry (CLI kernel design, section 3.2).
+#
+# Every capability has exactly one binding per host. Binding kinds:
+#   native       a harness tool or mechanism the model/harness uses (tool, usage)
+#   cli          a shell command (command)
+#   prose        plain-text instructions the model follows (instructions)
+#   unsupported  not available on this host (note, optional fallback_skill)
+#   unknown      the design marks this cell "to verify"; no binding is claimed
+#
+# `unverified: true` marks a binding that still has to be confirmed against the
+# harness (all `unknown` cells, plus proposed bindings the design lists as open).
+# Do not fill an unverified cell from guesswork: confirm it with the harness.
+version: 1
+hosts: [claude, opencode, kimi, kimi_code, codex, gemini, antigravity, pi, zcode]
+
+capabilities:
+  load-skill:
+    kind: native
+    summary: Load an XPowers skill by name.
+    bindings:
+      claude: { kind: native, tool: Skill, usage: "Skill tool with xpowers:<name>" }
+      opencode: { kind: native, tool: "skills_xpowers_<name>", usage: "OpenCode skill tool skills_xpowers_<name>" }
+      kimi: { kind: native, tool: "/skill:<name>", usage: "/skill:<name>", source: ".kimi/INSTALL.md" }
+      kimi_code: { kind: native, tool: "/skill:<name>", usage: "/skill:<name>" }
+      codex: { kind: prose, instructions: "Read the skill's SKILL.md from disk and follow it." }
+      gemini: { kind: native, tool: "MCP skills-server", usage: "the xpowers skills MCP server tool (.gemini-extension/mcp/skills-server.js)" }
+      antigravity: { kind: native, tool: "MCP skills-server", usage: "the xpowers skills MCP server tool (imported .gemini-extension/mcp/skills-server.js)" }
+      pi: { kind: native, tool: "extension skill loader", usage: "Pi xpowers extension skill loader" }
+      zcode: { kind: native, tool: "native skills", usage: "ZCode native skills in ~/.zcode/skills" }
+
+  ask:
+    kind: native
+    summary: Ask the user a structured question with options.
+    bindings:
+      claude: { kind: native, tool: AskUserQuestion, usage: AskUserQuestion }
+      opencode: { kind: native, tool: "question runtime", usage: "OpenCode question runtime (.opencode/plugins/opencode-question-runtime.ts)" }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: prose, instructions: "Ask with a prose question block." }
+      codex: { kind: prose, instructions: "Ask in prose using Question:/Options:/Priority: lines." }
+      gemini: { kind: prose, instructions: "Ask the question in prose with numbered options." }
+      antigravity: { kind: prose, instructions: "Ask the question in prose with numbered options." }
+      pi: { kind: native, tool: "brainstorm TUI tool", usage: "Pi brainstorm TUI tool" }
+      zcode: { kind: prose, instructions: "Ask the question in prose with numbered options." }
+
+  todo:
+    kind: native
+    summary: Keep a visible checklist of steps.
+    bindings:
+      claude: { kind: native, tool: TodoWrite, usage: TodoWrite }
+      opencode: { kind: native, tool: todo, usage: "OpenCode todo tool", unverified: true, note: "design open question 7: confirm the OpenCode todo binding" }
+      kimi: { kind: native, tool: SetTodoList, usage: SetTodoList, source: ".kimi/xpowers.yaml tools" }
+      kimi_code: { kind: native, tool: SetTodoList, usage: SetTodoList }
+      codex: { kind: prose, instructions: "Keep a checklist section in your reply." }
+      gemini: { kind: prose, instructions: "Keep a checklist section in your reply." }
+      antigravity: { kind: prose, instructions: "Keep a checklist section in your reply." }
+      pi: { kind: unknown, unverified: true, note: to verify }
+      zcode: { kind: unknown, unverified: true, note: to verify }
+
+  dispatch:
+    kind: native
+    summary: Launch a subagent for a delegated task.
+    bindings:
+      claude: { kind: native, tool: Task, usage: "Task() with an xpowers agent" }
+      opencode: { kind: native, tool: "OpenCode agents", usage: "OpenCode agents" }
+      kimi: { kind: native, tool: Task, usage: "Task (subagents declared in xpowers.yaml)", source: ".kimi/xpowers.yaml" }
+      kimi_code: { kind: native, tool: Agent, usage: "Agent (run_in_background)" }
+      codex: { kind: native, tool: spawn_agent, usage: "spawn_agent (+ multi_tool_use.parallel)" }
+      gemini:
+        kind: unsupported
+        note: >-
+          No subagent launch. The MCP agents-server (.gemini-extension/mcp/agents-server.js)
+          exposes agent_* tools that take no arguments and return the agent prompt text
+          (agent.content); they do not start a subagent. Prose fallback: fetch the agent
+          prompt and follow it in the current session.
+      antigravity:
+        kind: unsupported
+        note: >-
+          No subagent launch. Antigravity imports .gemini-extension, whose MCP agents-server
+          agent_* tools take no arguments and only return the agent prompt text (agent.content).
+          Prose fallback: fetch the agent prompt and follow it in the current session.
+      pi: { kind: native, tool: subagent, usage: "subagent tool (pi-subagents)" }
+      zcode:
+        kind: unsupported
+        note: >-
+          No native agents without a ZCode plugin. The installed codex-agent-* wrappers are
+          skills holding agent prompt text; loading one does not launch a subagent. Whether a
+          wrapper works as a prose fallback is to verify.
+
+  schedule:
+    kind: native
+    summary: Schedule a wake-up loop (Ralph-style autonomous iteration).
+    bindings:
+      claude: { kind: native, tool: ScheduleWakeup, usage: "ScheduleWakeup (execute-ralph-cc)" }
+      opencode: { kind: unsupported, note: "Use the execute-ralph loop instead.", fallback_skill: execute-ralph }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: unsupported, note: "No wake-up scheduling." }
+      codex: { kind: unsupported, note: "No wake-up scheduling." }
+      gemini: { kind: unsupported, note: "No wake-up scheduling." }
+      antigravity: { kind: unsupported, note: "No wake-up scheduling." }
+      pi: { kind: native, tool: "Ralph dashboard loop", usage: "Pi Ralph dashboard loop" }
+      zcode: { kind: unsupported, note: "No wake-up scheduling." }
+
+  task:
+    kind: exec
+    summary: Task tracking through tm.
+    bindings:
+      claude: { kind: cli, command: tm }
+      opencode: { kind: cli, command: tm }
+      kimi: { kind: cli, command: tm, source: ".kimi/xpowers-system.md (tm-first)" }
+      kimi_code: { kind: cli, command: tm }
+      codex: { kind: cli, command: tm }
+      gemini: { kind: cli, command: tm, note: "Also exposed as the MCP tm-server." }
+      antigravity: { kind: cli, command: tm, note: "Also exposed as the MCP tm-server." }
+      pi: { kind: cli, command: tm, note: "Also exposed as tm-tools.ts extension tools." }
+      zcode: { kind: cli, command: tm }
+
+  guard:
+    kind: exec
+    summary: Safety guard hooks around tool calls.
+    bindings:
+      claude: { kind: native, tool: hooks.json, usage: "hooks/hooks.json runs the hooks/ guard scripts" }
+      opencode: { kind: native, tool: "OpenCode plugin", usage: ".opencode/plugins/xpowers-safety.ts (migration step 5 routes it through the kernel)" }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: native, tool: "config.toml hooks", usage: "~/.kimi-code/config.toml hooks (scripts/install-kimi-code-hooks.sh)" }
+      codex: { kind: unsupported, advisory: true, note: "No hooks: guards are advisory only." }
+      gemini: { kind: unsupported, advisory: true, note: "No hooks: guards are advisory only." }
+      antigravity: { kind: unsupported, advisory: true, note: "No hooks: guards are advisory only." }
+      pi: { kind: native, tool: hooks-pipeline, usage: ".pi/extensions/xpowers hooks-pipeline.ts replays hooks/hooks.json" }
+      zcode: { kind: unsupported, advisory: true, note: "No hooks: guards are advisory only." }
+
+  bootstrap:
+    kind: exec
+    summary: Session bootstrap that introduces XPowers (using-hyper).
+    bindings:
+      claude: { kind: native, tool: SessionStart, usage: "SessionStart hook (hooks/session-start.sh)" }
+      opencode: { kind: native, tool: "OpenCode plugin", usage: "OpenCode plugin" }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: native, tool: AGENTS.md, usage: "AGENTS.md context file" }
+      codex: { kind: unsupported, note: "No session bootstrap today; the design plans a rendered preamble (migration steps 2-4)." }
+      gemini: { kind: native, tool: GEMINI.md, usage: "GEMINI.md context file" }
+      antigravity: { kind: native, tool: GEMINI.md, usage: "GEMINI.md context file (imported .gemini-extension)" }
+      pi: { kind: native, tool: AGENTS.md, usage: "Delimited XPowers section in AGENTS.md" }
+      zcode: { kind: unsupported, note: "No session bootstrap today; the design plans a rendered preamble (migration step 4)." }
+
+  context:
+    kind: exec
+    summary: Context window and cost meter.
+    bindings:
+      claude: { kind: native, tool: statusline, usage: "scripts/xpowers-statusline.sh (PR #74 adds a post-tool-use meter)" }
+      opencode: { kind: native, tool: xpowers-context-gauge.ts, usage: ".opencode/plugins/xpowers-context-gauge.ts" }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: unsupported, note: "No context meter." }
+      codex: { kind: unsupported, note: "No context meter." }
+      gemini: { kind: unsupported, note: "No context meter." }
+      antigravity: { kind: unsupported, note: "No context meter." }
+      pi: { kind: unknown, unverified: true, note: to verify }
+      zcode: { kind: unsupported, note: "No context meter." }
+
+  memory:
+    kind: exec
+    summary: Cross-session memory.
+    bindings:
+      claude: { kind: native, tool: memsearch, usage: "memsearch hooks" }
+      opencode: { kind: native, tool: cass-memory.ts, usage: ".opencode/plugins/cass-memory.ts" }
+      kimi: { kind: unknown, unverified: true, note: to verify }
+      kimi_code: { kind: unsupported, note: "No memory integration." }
+      codex: { kind: unsupported, note: "No memory integration." }
+      gemini: { kind: native, tool: claude-mem, usage: "claude-mem (installer feature)" }
+      antigravity:
+        kind: native
+        tool: claude-mem
+        usage: claude-mem
+        unverified: true
+        note: "The design groups Antigravity with Gemini, but the installers offer claude-mem only for gemini, not antigravity."
+      pi: { kind: native, tool: memsearch, usage: "memsearch (installer feature)" }
+      zcode: { kind: unsupported, note: "No memory integration." }

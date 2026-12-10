@@ -137,6 +137,19 @@ This mapping currently applies to `tm create` with the `br` backend.
 
 Some global skills outside this repo can generate task sources for `ralph-tui` using beads-rust (`br`). Those workflows are explicitly backend-specific. Inside XPowers project work, agents must use `tm` unless the user explicitly asks for `ralph-tui`, `beads-rust`, or `br` task-source generation.
 
+### `xpowers` CLI (preview, read-only)
+
+`./bin/xpowers` shows how XPowers maps onto each harness. It reads the shared host adapters and the capability registry and never writes files:
+
+```bash
+./bin/xpowers hosts                    # harnesses: detected?, installed?, target dir
+./bin/xpowers caps --host codex        # which tool or fallback each capability uses on Codex
+./bin/xpowers bind todo --host kimi_code
+./bin/xpowers doctor                   # PATH tools, capability contract, hooks, wrapper drift, manifests
+```
+
+All commands accept `--json` and `--host <id>`. See [docs/XPOWERS-CLI.md](docs/XPOWERS-CLI.md).
+
 ## Features
 
 ### Skills
