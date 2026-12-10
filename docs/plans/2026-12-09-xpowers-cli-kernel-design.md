@@ -481,10 +481,23 @@ Users may already have rendered skills copied into their home directories (for
 example `~/.kimi-code/skills`, or `~/.zcode/skills` once ZCode has a renderer).
 After a revert, re-run the installer from the reverted checkout for each
 affected host (`scripts/install.sh --hosts <host>` or
-`scripts/install.ts --hosts <host>`), or use `xpowers install` once it
-replaces them. The installers replace the files they own, as recorded in the
-manifest (`~/.xpowers/manifest.json`, or `.xpowers-manifest` for ZCode), so the
+`bun scripts/install.ts --hosts <host>`; `install.ts` is not executable), or
+use `xpowers install` once it replaces them. For most hosts the installers
+overwrite the files they own, as recorded in the manifest
+(`~/.xpowers/manifest.json`, or `.xpowers-manifest` for ZCode), so the
 installed copies go back to the reverted version.
+
+There is one exception: the Kimi Code skills-only fallback, used when the Kimi
+plugin cannot be installed or registered. Both installers copy each owned
+skill directory over the existing one without removing it first
+(`scripts/install.sh` `copy_item`, `scripts/install.ts` `copyDir`). With
+`install.sh` (the default copy mode), `cp -R` puts the reverted copy inside the
+existing directory (`~/.kimi-code/skills/<skill>/<skill>/`) and leaves the
+newer `SKILL.md` in place. With `install.ts`, Node's `cp` merges the
+directories: same-named files are overwritten, but files that exist only in
+the newer install stay. For this fallback, remove the XPowers-owned skill
+directories listed in the manifest before re-running the installer, unless the
+installer is changed to replace owned directories first.
 
 ## 8. Testing strategy
 
@@ -510,10 +523,15 @@ Extends the existing `node --test tests/*.test.js` and `bun test` suites:
   plan. Neither existing installer can emit a file-level plan: `install.sh`
   has no `--json` option and rejects it as unknown, and `install.ts --dry-run`
   returns only host IDs (`{ ok, dryRun, action, hosts }`). For each host, the
-  test runs today's installer (`install.sh` and `install.ts`) and
+  test runs the existing installer that supports that host and
   `xpowers install` into separate temporary `HOME` directories with third-party
-  features skipped. It then compares the resulting file trees (paths, file
-  types including symlinks, and contents) and the manifest entries. This extends
+  features skipped. `install.ts` has no `codex` host, so the Codex baseline
+  comes from `install.sh`. Where both installers support a host, each one is a
+  baseline. The test then compares the resulting file trees (paths, file
+  types including symlinks, and contents) and the manifest entries. It compares
+  only the per-host `files` lists in the manifest. It leaves out `installedAt`,
+  which is a timestamp written on every run, and `targetDir`, an absolute path
+  that differs between the temporary `HOME` directories. This extends
   `tests/install-script.test.js`, `zcode-host.test.js`,
   `antigravity-installer.test.js` and `kimi-code-plugin.test.js`.
 - **Optional live smoke.** A manual or nightly script runs one skill step per
