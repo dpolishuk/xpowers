@@ -280,6 +280,29 @@ test("context gauge appends a meter line to tool output from OpenCode's recorded
   } finally { await f.cleanup() }
 })
 
+test("context gauge shows a recorded zero cost as $0.00, not $ n/a", async () => {
+  const f = await fixture(contextGauge, "context-gauge-config.json", { modelLimits: { fixture: 1000 } })
+  try {
+    const event = async (type: string, properties: object) => f.hooks.event({ event: { type, properties } })
+    await event("session.created", { info: { id: f.sessionID } })
+    await event("message.updated", { info: { id: "u1", sessionID: f.sessionID, role: "user", model: { providerID: "local", modelID: "fixture" } } })
+    // An assistant message that has not reported a cost yet is not a recorded zero.
+    await event("message.updated", { info: { id: "a0", sessionID: f.sessionID, role: "assistant", modelID: "fixture" } })
+    const pending = result({ exit: 0 })
+    pending.output = "x"
+    await f.hooks["tool.execute.after"]({ tool: "bash", sessionID: f.sessionID, callID: "1", args: { command: "ls" } }, pending)
+    expect(pending.output).toContain("| $ n/a |")
+
+    await event("message.updated", { info: { id: "a1", sessionID: f.sessionID, role: "assistant", modelID: "fixture", cost: 0,
+      tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } } } })
+    const after = result({ exit: 0 })
+    after.output = "y"
+    await f.hooks["tool.execute.after"]({ tool: "read", sessionID: f.sessionID, callID: "2", args: {} }, after)
+    expect(after.output).toContain("| $0.00 |")
+    expect(after.output).not.toContain("$ n/a")
+  } finally { await f.cleanup() }
+})
+
 test("context gauge meter can be disabled and never breaks a non-string tool result", async () => {
   const f = await fixture(contextGauge, "context-gauge-config.json", { toolFooter: false })
   try {

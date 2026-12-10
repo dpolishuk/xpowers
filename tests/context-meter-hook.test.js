@@ -49,7 +49,7 @@ function runHook(stdin, env = {}) {
   const result = spawnSync("node", [hookPath], {
     input: stdin,
     encoding: "utf8",
-    env: { ...process.env, XPOWERS_METER: "", XPOWERS_METER_PRICE: "", XPOWERS_METER_CONTEXT_LIMIT: "", ...env },
+    env: { ...process.env, XPOWERS_METER: "", XPOWERS_METER_PRICE: "", XPOWERS_METER_CONTEXT_LIMIT: "", XPOWERS_METER_COMPACT_PCT: "", ...env },
   })
   return { ...result, json: JSON.parse(result.stdout) }
 }
@@ -141,9 +141,39 @@ test("meter prefers Claude Code's own numbers from the status line cache", () =>
     fs.writeFileSync(path.join(meterDir, "meter-test.json"), JSON.stringify({ context_pct: "73.5", cost_usd: "2.5" }))
     const run = runHook(payload(sampleTranscript(dir, 20_000, "claude-sonnet-5")), { XDG_STATE_HOME: dir })
     const context = run.json.hookSpecificOutput.additionalContext
-    assert.match(context, /\(74% of 200k\)/)
+    // The cached percentage is shown on its own, never paired with the transcript's token count and limit.
+    assert.match(context, /context 74% \(last turn 20k tokens\)/)
+    assert.doesNotMatch(context, /74% of/)
     assert.match(context, /\| \$2\.50 \|/)
     assert.match(context, /context past 50%/)
+  })
+})
+
+test("meter prices each message with its own model and withholds the total when any model is unpriced", () => {
+  withTemp((dir) => {
+    const mixed = writeTranscript(dir, [
+      assistantLine({ id: "a", model: "claude-sonnet-5", input: 1_000_000, ts: startedAt }),
+      assistantLine({ id: "b", model: "claude-opus-5-5", input: 1, ts: startedAt }),
+    ])
+    const run = runHook(payload(mixed), { XDG_STATE_HOME: dir })
+    assert.match(run.json.hookSpecificOutput.additionalContext, /\| \$ n\/a \|/)
+
+    // Order must not matter: an unpriced model earlier in the transcript still withholds the total.
+    const reversed = writeTranscript(dir, [
+      assistantLine({ id: "b", model: "claude-opus-5-5", input: 1, ts: startedAt }),
+      assistantLine({ id: "a", model: "claude-sonnet-5", input: 1_000_000, ts: startedAt }),
+    ])
+    assert.match(runHook(payload(reversed), { XDG_STATE_HOME: dir }).json.hookSpecificOutput.additionalContext, /\| \$ n\/a \|/)
+
+    // Every contributing model priced: the total is the sum of per-message prices.
+    const priced = runHook(payload(mixed), { XDG_STATE_HOME: dir, XPOWERS_METER_PRICE: "4,0.2,5,8,20" })
+    assert.match(priced.json.hookSpecificOutput.additionalContext, /\| \$4\.00 \|/)
+
+    const allOpus = writeTranscript(dir, [
+      assistantLine({ id: "a", model: "claude-opus-5-5", input: 1_000_000, ts: startedAt }),
+      assistantLine({ id: "b", model: "claude-opus-5-5[1m]", input: 1_000_000, ts: startedAt }),
+    ])
+    assert.match(runHook(payload(allOpus), { XDG_STATE_HOME: dir }).json.hookSpecificOutput.additionalContext, /\| \$8\.00 \|/)
   })
 })
 
@@ -233,6 +263,9 @@ test("handling-large-inputs skill ships to every platform mirror", () => {
   for (const marker of TRUNCATION_MARKERS) {
     assert.equal(canonical.toLowerCase().includes(marker), false, `skill contains ${JSON.stringify(marker)}`)
   }
+  assert.doesNotMatch(canonical, /PDF \/ DOCX/, "pdftotext only reads PDF; DOCX needs its own conversion row")
+  assert.match(canonical, /\| DOCX \|.*pandoc/)
+  assert.match(canonical, /grep -n -m 30/, "locator example must bound its output")
   const mirrors = [
     [`.opencode/skills/xpowers-${name}/SKILL.md`, `name: xpowers-${name}`],
     [`.kimi-code/skills/${name}/SKILL.md`, "<kimi_compat>"],
@@ -243,6 +276,8 @@ test("handling-large-inputs skill ships to every platform mirror", () => {
     const content = fs.readFileSync(path.join(repoRoot, file), "utf8")
     assert.ok(content.includes(marker), `${file} should contain ${marker}`)
     assert.ok(content.includes("<critical_rules>"), `${file} should carry the skill body`)
+    assert.ok(content.includes("| DOCX | `pandoc"), `${file} should carry the DOCX conversion row`)
+    assert.ok(content.includes("grep -n -m 30"), `${file} should carry the bounded locator`)
   }
   const rules = JSON.parse(fs.readFileSync(path.join(repoRoot, "hooks/skill-rules.json"), "utf8"))
   assert.ok(rules[name], "skill-rules.json should register the skill")

@@ -15,7 +15,8 @@ MEDIUM FREEDOM - The rule (big inputs stay on disk, only targeted slices enter c
 
 | Input | Do | Don't |
 |-------|----|-------|
-| PDF / DOCX | `pdftotext -layout f.pdf /tmp/f.txt`, then `grep -n` / `sed -n 'A,Bp'` | Read the whole PDF |
+| PDF | `pdftotext -layout f.pdf /tmp/f.txt`, then `grep -n` / `sed -n 'A,Bp'` | Read the whole PDF |
+| DOCX | `pandoc f.docx -t plain -o /tmp/f.txt` (or `python3 -m docx2txt f.docx /tmp/f.txt`; no pandoc? `unzip -p f.docx word/document.xml \| sed 's/<[^>]*>/ /g' > /tmp/f.txt`), then `grep -n` / `sed -n 'A,Bp'` | Read the whole DOCX |
 | Large file (>~500 lines) | `wc -l`, `grep -n PATTERN`, read a line range | Read the whole file "to get oriented" |
 | Long command (build, test, install) | `cmd > /tmp/out.log 2>&1; echo "exit=$?"; tail -n 40 /tmp/out.log` | Let thousands of lines stream into context |
 | Errors in a log | `grep -nE 'error\|FAIL' /tmp/out.log \| head -n 30` | Scroll the full log |
@@ -40,7 +41,7 @@ MEDIUM FREEDOM - The rule (big inputs stay on disk, only targeted slices enter c
 <the_process>
 1. **Size it first:** `wc -l FILE`, `ls -lh FILE`, `file FILE`.
 2. **Convert to text on disk** when needed: `pdftotext -layout`, `jq .`, `python3` for spreadsheets.
-3. **Locate:** `grep -n` / `rg -n` for the pattern; note line numbers.
+3. **Locate:** `grep -n -m 30 PATTERN FILE` / `rg -n -m 30 PATTERN FILE` for the pattern; note line numbers. Cap the output (`-m 30` or `| head -n 30`); if there are more matches, redirect the full list to a file and read it in slices.
 4. **Slice:** `sed -n '120,160p' FILE` or the Read tool with an offset/limit around the hit.
 5. **Long commands:** redirect to a log file, print the exit code and the last 20-40 lines, then grep the log for failures. For full test runs, the `test-runner` agent keeps output out of your context.
 6. **Repeat work:** if you would read the same thing twice, write a script that prints only the answer.

@@ -143,6 +143,7 @@ function readTranscript(filePath) {
     const usage = get(message, "usage")
     if (!id || usage === undefined) continue
     const parsed = parseUsage(usage)
+    parsed.model = String(get(message, "model") || "")
     byId.set(id, parsed) // later lines of one message carry the final output count
     if (!get(entry, "isSidechain")) {
       last = parsed
@@ -189,32 +190,42 @@ function buildMeter(payload, env = process.env, now = Date.now()) {
     const { byId, last, model } = transcript
     const limit = contextLimitFor(model, env)
     const context = last.input + last.cacheRead + last.cacheWrite5m + last.cacheWrite1h
-    contextPct = statusline && statusline.contextPct !== undefined ? statusline.contextPct : (context / limit) * 100
+    const cachedPct = statusline ? statusline.contextPct : undefined
     parts.push(`turn ${byId.size}${transcript.partial ? "+" : ""}`)
-    parts.push(`context ${compact(context)} tokens (${Math.round(contextPct)}% of ${compact(limit)})`)
+    if (cachedPct !== undefined) {
+      // The cached percentage is Claude Code's own figure; do not pair it with the transcript's token count and limit.
+      contextPct = cachedPct
+      parts.push(`context ${Math.round(cachedPct)}% (last turn ${compact(context)} tokens)`)
+    } else {
+      contextPct = (context / limit) * 100
+      parts.push(`context ${compact(context)} tokens (${Math.round(contextPct)}% of ${compact(limit)})`)
+    }
 
     let input = 0
     let cached = 0
     let output = 0
     let cost = 0
-    const price = priceFor(model, env)
+    let priced = true // false as soon as one contributing message has no known price
     for (const u of byId.values()) {
       input += u.input + u.cacheRead + u.cacheWrite5m + u.cacheWrite1h
       cached += u.cacheRead
       output += u.output
-      if (price) {
-        cost +=
-          (u.input * price.input +
-            u.cacheRead * price.cacheRead +
-            u.cacheWrite5m * price.cacheWrite5m +
-            u.cacheWrite1h * price.cacheWrite1h +
-            u.output * price.output) /
-          1e6
+      const price = priced ? priceFor(u.model, env) : undefined
+      if (!price) {
+        priced = false
+        continue
       }
+      cost +=
+        (u.input * price.input +
+          u.cacheRead * price.cacheRead +
+          u.cacheWrite5m * price.cacheWrite5m +
+          u.cacheWrite1h * price.cacheWrite1h +
+          u.output * price.output) /
+        1e6
     }
     parts.push(`in ${compact(input)} (cached ${compact(cached)}) out ${compact(output)}`)
     if (statusline && statusline.cost !== undefined) parts.push(`$${statusline.cost.toFixed(2)}`)
-    else if (price && !transcript.partial) parts.push(`$${cost.toFixed(2)}`)
+    else if (priced && !transcript.partial) parts.push(`$${cost.toFixed(2)}`)
     else parts.push("$ n/a")
   } else if (statusline) {
     contextPct = statusline.contextPct

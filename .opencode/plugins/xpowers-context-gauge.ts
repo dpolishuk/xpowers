@@ -251,7 +251,8 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 const recordAssistantUsage = (state: GaugeState, message: any): void => {
   const id = typeof message?.id === "string" ? message.id : undefined
   if (!id) return
-  state.costByMessage.set(id, num(message.cost))
+  // Only a numeric cost counts as recorded; a message that has not reported one yet must not turn "$ n/a" into $0.00.
+  if (typeof message.cost === "number" && Number.isFinite(message.cost)) state.costByMessage.set(id, message.cost)
   const tokens = message.tokens
   if (!tokens) return
   const context = num(tokens.input) + num(tokens.cache?.read) + num(tokens.cache?.write)
@@ -273,7 +274,8 @@ const formatMeter = (state: GaugeState, compactAt: number, now: number = Date.no
   ]
   let cost = 0
   for (const value of state.costByMessage.values()) cost += value
-  parts.push(cost > 0 ? `$${cost.toFixed(2)}` : "$ n/a")
+  // A recorded zero cost is real data ($0.00); "$ n/a" is only for sessions with no recorded cost at all.
+  parts.push(state.costByMessage.size > 0 ? `$${cost.toFixed(2)}` : "$ n/a")
   parts.push(`${((now - state.createdAt) / 60000).toFixed(1)} min`)
   let line = `[xpowers meter] ${parts.join(" | ")}`
   if (usage >= compactAt) {
