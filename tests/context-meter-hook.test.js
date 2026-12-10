@@ -265,7 +265,11 @@ test("handling-large-inputs skill ships to every platform mirror", () => {
   }
   assert.doesNotMatch(canonical, /PDF \/ DOCX/, "pdftotext only reads PDF; DOCX needs its own conversion row")
   assert.match(canonical, /\| DOCX \|.*pandoc/)
-  assert.match(canonical, /grep -n -m 30/, "locator example must bound its output")
+  const boundedLocator = "grep -nob PATTERN FILE | head -n 30 | cut -c1-300"
+  assert.ok(canonical.includes(boundedLocator), "locator example must bound its output by hits and columns")
+  assert.doesNotMatch(canonical, /python3 -m docx2txt/, "docx2txt has no __main__; use docx2txt.process()")
+  assert.match(canonical, /docx2txt\.process\(/)
+  assert.doesNotMatch(canonical, /sed 's\/<\[\^>\]\*>\/ \/g'/, "tag-stripping sed splits runs and leaves entities encoded")
   const mirrors = [
     [`.opencode/skills/xpowers-${name}/SKILL.md`, `name: xpowers-${name}`],
     [`.kimi-code/skills/${name}/SKILL.md`, "<kimi_compat>"],
@@ -277,7 +281,8 @@ test("handling-large-inputs skill ships to every platform mirror", () => {
     assert.ok(content.includes(marker), `${file} should contain ${marker}`)
     assert.ok(content.includes("<critical_rules>"), `${file} should carry the skill body`)
     assert.ok(content.includes("| DOCX | `pandoc"), `${file} should carry the DOCX conversion row`)
-    assert.ok(content.includes("grep -n -m 30"), `${file} should carry the bounded locator`)
+    assert.ok(content.includes(boundedLocator), `${file} should carry the bounded locator`)
+    assert.ok(content.includes("docx2txt.process("), `${file} should carry the docx2txt.process() alternative`)
   }
   const rules = JSON.parse(fs.readFileSync(path.join(repoRoot, "hooks/skill-rules.json"), "utf8"))
   assert.ok(rules[name], "skill-rules.json should register the skill")

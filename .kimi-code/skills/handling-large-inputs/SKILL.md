@@ -24,7 +24,7 @@ MEDIUM FREEDOM - The rule (big inputs stay on disk, only targeted slices enter c
 | Input | Do | Don't |
 |-------|----|-------|
 | PDF | `pdftotext -layout f.pdf /tmp/f.txt`, then `grep -n` / `sed -n 'A,Bp'` | Read the whole PDF |
-| DOCX | `pandoc f.docx -t plain -o /tmp/f.txt` (or `python3 -m docx2txt f.docx /tmp/f.txt`; no pandoc? `unzip -p f.docx word/document.xml \| sed 's/<[^>]*>/ /g' > /tmp/f.txt`), then `grep -n` / `sed -n 'A,Bp'` | Read the whole DOCX |
+| DOCX | `pandoc f.docx -t plain -o /tmp/f.txt` (or `python3 -c "import docx2txt; open('/tmp/f.txt', 'w').write(docx2txt.process('f.docx'))"`; no pandoc or docx2txt? extract `word/document.xml` with python3's stdlib XML parser, which joins split runs, decodes entities and keeps one line per paragraph: `python3 -c 'import sys,zipfile,xml.etree.ElementTree as E;W="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}";print("".join("\n" if e.tag==W+"p" else e.text or "" if e.tag==W+"t" else "\t" if e.tag==W+"tab" else "\n" if e.tag in (W+"br",W+"cr") else "" for e in E.fromstring(zipfile.ZipFile(sys.argv[1]).read("word/document.xml")).iter()).lstrip("\n"))' f.docx > /tmp/f.txt`), then `grep -n` / `sed -n 'A,Bp'` | Read the whole DOCX |
 | Large file (>~500 lines) | `wc -l`, `grep -n PATTERN`, read a line range | Read the whole file "to get oriented" |
 | Long command (build, test, install) | `cmd > /tmp/out.log 2>&1; echo "exit=$?"; tail -n 40 /tmp/out.log` | Let thousands of lines stream into context |
 | Errors in a log | `grep -nE 'error\|FAIL' /tmp/out.log \| head -n 30` | Scroll the full log |
@@ -49,7 +49,7 @@ MEDIUM FREEDOM - The rule (big inputs stay on disk, only targeted slices enter c
 <the_process>
 1. **Size it first:** `wc -l FILE`, `ls -lh FILE`, `file FILE`.
 2. **Convert to text on disk** when needed: `pdftotext -layout`, `jq .`, `python3` for spreadsheets.
-3. **Locate:** `grep -n -m 30 PATTERN FILE` / `rg -n -m 30 PATTERN FILE` for the pattern; note line numbers. Cap the output (`-m 30` or `| head -n 30`); if there are more matches, redirect the full list to a file and read it in slices.
+3. **Locate:** `grep -nob PATTERN FILE | head -n 30 | cut -c1-300` / `rg -nob PATTERN FILE | head -n 30 | cut -c1-300` for the pattern; each hit prints as `line:byte-offset:match`. `-o` prints only the match, and `| head -n 30 | cut -c1-300` caps the output at 30 hits and 300 characters per hit, so a single very long line (minified data) cannot flood context. Note line numbers and byte offsets; if there are more matches, redirect the full list to a file and read it in slices.
 4. **Slice:** `sed -n '120,160p' FILE` or the Read tool with an offset/limit around the hit.
 5. **Long commands:** redirect to a log file, print the exit code and the last 20-40 lines, then grep the log for failures. For full test runs, the `test-runner` agent keeps output out of your context.
 6. **Repeat work:** if you would read the same thing twice, write a script that prints only the answer.
