@@ -44,7 +44,7 @@ MEDIUM FREEDOM - The rule (big inputs stay on disk, only targeted slices enter c
 1. **Size it first:** `wc -l FILE`, `ls -lh FILE`, `file FILE`.
 2. **Convert to text on disk** when needed: `pdftotext -layout`, `jq .`, `python3` for spreadsheets.
 3. **Locate:** `grep -nob PATTERN FILE | head -n 30 | cut -c1-300` / `rg -nob PATTERN FILE | head -n 30 | cut -c1-300` for the pattern; each hit prints as `line:byte-offset:match`. `-o` prints only the match, and `| head -n 30 | cut -c1-300` caps the output at 30 hits and 300 characters per hit, so a single very long line (minified data) cannot flood context. Note line numbers and byte offsets; if there are more matches, redirect the full list to a file and read it in slices.
-4. **Slice:** `sed -n '120,160p' FILE` or the Read tool with an offset/limit around the hit.
+4. **Slice:** `sed -n '120,160p' FILE` or the Read tool with an offset/limit around the hit. If the hit sits in a very long line or paragraph, slice by bytes around its byte offset instead: `tail -c +START FILE | head -c 400`, where START is the byte offset plus 1 (minus some leading context).
 5. **Long commands:** redirect to a log file, print the exit code and the last 20-40 lines, then grep the log for failures. For full test runs, the `test-runner` agent keeps output out of your context.
 6. **Repeat work:** if you would read the same thing twice, write a script that prints only the answer.
 7. **Summarize in your own words** what you learned (paths, line numbers, numbers) so you don't need to re-read.
