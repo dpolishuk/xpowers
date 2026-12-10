@@ -147,21 +147,40 @@ The key split, because a CLI cannot reach inside an agent's tool loop:
 A single data file, `kernel/capabilities.yaml`, lists every capability. Each
 adapter declares a binding per capability.
 
-| Capability | Kind | claude | opencode | kimi_code | codex | gemini / antigravity | pi | zcode |
-|---|---|---|---|---|---|---|---|---|
-| `load-skill` | native | `Skill` tool, `xpowers:<name>` | skill tool `skills_xpowers_<name>` | `/skill:<name>` | read `SKILL.md` from disk | MCP `skills-server` tool | extension skill loader | native skills |
-| `ask` | native | `AskUserQuestion` | question runtime (`opencode-question-runtime.ts`) | prose blocks | prose `Question:/Options:/Priority:` | prose | Pi brainstorm TUI tool | prose |
-| `todo` | native | `TodoWrite` | todo tool | `SetTodoList` | checklist in reply | checklist in reply | to verify | to verify |
-| `dispatch` | native | `Task()` / agents | OpenCode agents | `Agent` (`run_in_background`) | `spawn_agent` (+ `multi_tool_use.parallel`) | agents via MCP `agents-server` | `subagent` tool (pi-subagents) | `codex-agent-*` wrapper skills |
-| `schedule` | native | `ScheduleWakeup` (execute-ralph-cc) | unsupported → `execute-ralph` | unsupported | unsupported | unsupported | Ralph dashboard loop | unsupported |
-| `task` | exec | `tm` | `tm` | `tm` | `tm` | MCP `tm-server` or `tm` | `tm-tools.ts` or `tm` | `tm` |
-| `guard` | exec | hooks.json | plugin → kernel | config.toml hooks | none (advisory) | none (advisory) | hooks-pipeline | none (advisory) |
-| `bootstrap` | exec | SessionStart hook | plugin | `AGENTS.md` | rendered preamble | `GEMINI.md` | `AGENTS.md` section | rendered preamble |
-| `context` | exec | statusline/hook (PR #74) | `xpowers-context-gauge.ts` | unsupported | unsupported | unsupported | to verify | unsupported |
-| `memory` | exec | memsearch hooks | `cass-memory.ts` | unsupported | unsupported | claude-mem | memsearch | unsupported |
+| Capability | Kind | claude | opencode | kimi (legacy) | kimi_code | codex | gemini / antigravity | pi | zcode |
+|---|---|---|---|---|---|---|---|---|---|
+| `load-skill` | native | `Skill` tool, `xpowers:<name>` | skill tool `skills_xpowers_<name>` | `/skill:<name>` | `/skill:<name>` | read `SKILL.md` from disk | MCP `skills-server` tool | extension skill loader | native skills |
+| `ask` | native | `AskUserQuestion` | question runtime (`opencode-question-runtime.ts`) | to verify | prose blocks | prose `Question:/Options:/Priority:` | prose | Pi brainstorm TUI tool | prose |
+| `todo` | native | `TodoWrite` | todo tool | `SetTodoList` | `SetTodoList` | checklist in reply | checklist in reply | to verify | to verify |
+| `dispatch` | native | `Task()` / agents | OpenCode agents | `Task` (subagents in `xpowers.yaml`) | `Agent` (`run_in_background`) | `spawn_agent` (+ `multi_tool_use.parallel`) | agents via MCP `agents-server` | `subagent` tool (pi-subagents) | unsupported (no native agents without a ZCode plugin; see below) |
+| `schedule` | native | `ScheduleWakeup` (execute-ralph-cc) | unsupported → `execute-ralph` | to verify | unsupported | unsupported | unsupported | Ralph dashboard loop | unsupported |
+| `task` | exec | `tm` | `tm` | `tm` | `tm` | `tm` | MCP `tm-server` or `tm` | `tm-tools.ts` or `tm` | `tm` |
+| `guard` | exec | hooks.json | plugin → kernel | to verify | config.toml hooks | none (advisory) | none (advisory) | hooks-pipeline | none (advisory) |
+| `bootstrap` | exec | SessionStart hook | plugin | to verify | `AGENTS.md` | rendered preamble | `GEMINI.md` | `AGENTS.md` section | rendered preamble |
+| `context` | exec | statusline/hook (PR #74) | `xpowers-context-gauge.ts` | to verify | unsupported | unsupported | unsupported | to verify | unsupported |
+| `memory` | exec | memsearch hooks | `cass-memory.ts` | to verify | unsupported | unsupported | claude-mem | memsearch | unsupported |
 
 Cells marked "to verify" must be confirmed against the harness before
-implementation. The table is the contract that tests enforce (section 7).
+implementation. The table is the contract that tests enforce (section 8).
+
+Legacy Kimi (`kimi`) is its own `HostId` with its own installer config: it
+copies `.kimi/skills` and `.kimi/agents` and adds `xpowers.yaml` and
+`xpowers-system.md` (`scripts/install.ts` `HOSTS`). Its column is filled only
+from repo evidence: `/skill:<name>` (`.kimi/INSTALL.md`), `SetTodoList` and
+`Task` (`.kimi/xpowers.yaml` tools, `.kimi/xpowers-system.md`), and `tm`
+(`.kimi/xpowers-system.md` is tm-first). It does not reuse `kimi_code`
+bindings. One caveat: the plain skills in `.kimi/skills` carry a
+`<codex_compat>` block and Codex inline edits. For example,
+`.kimi/skills/using-hyper/SKILL.md` tells the reader to read `SKILL.md` from
+disk, not to use `/skill:`. So legacy Kimi currently receives Codex-oriented
+text, and its renderer has to resolve that (see section 7).
+
+ZCode `dispatch`: both installers copy the `codex-agent-*` wrappers into
+`~/.zcode/skills`. These wrappers are skills that contain an agent's prompt
+text, and loading one does not launch a subagent. README.md says native agents
+and hooks "require a ZCode plugin and are not installed here". The binding is
+therefore `unsupported`. Whether a wrapper can serve as a prose fallback
+(following the agent prompt in the current session) is to verify.
 
 ### 3.3 Adapter interface (proposal, TypeScript)
 
@@ -408,6 +427,23 @@ policy file (`capabilities.yaml`) to stay correct.
      into generated output.
    - `.kimi-code/skills` becomes a generated artifact with `--check`.
 4. **Capability vocabulary in canonical skills,** one PR per skill cluster:
+   - **Prerequisite: binding delivery for every host.** A skill is converted
+     only after each host that receives it has a renderer (copy hosts) or a
+     glossary (in-place hosts) that binds the capability names. Steps 2–3 cover
+     only Codex and Kimi Code. Before `using-hyper` is converted, the rest must
+     be in place:
+     - ZCode: both installers copy canonical `skills/` directly
+       (`scripts/install.ts`, `scripts/install.sh` `install_zcode`). It needs a
+       ZCode renderer with a generated `<xpowers_host>` preamble.
+     - Legacy Kimi: copies `.kimi/skills`, which today mixes plain skills that
+       carry `<codex_compat>` blocks with the Codex wrappers. It needs its own
+       renderer output, separate from the Codex one.
+     - OpenCode: ships the `.opencode/skills/xpowers-*` copies, which are
+       maintained by hand. It needs a renderer before those copies follow the
+       converted canonical skills.
+     - In-place hosts (Claude, Gemini, Antigravity, Pi): need the capability
+       glossary in the SessionStart output, `GEMINI.md` or the Pi `AGENTS.md`
+       section.
    - `using-hyper` first, because it is the bootstrap.
    - Then `brainstorming`, `executing-plans`, `dispatching-parallel-agents` and
      `execute-ralph*`.
@@ -427,7 +463,15 @@ policy file (`capabilities.yaml`) to stay correct.
      manifests still uninstall.
 
 Rollback at any step is reverting that PR, because generated outputs and
-manifests stay compatible.
+manifests stay compatible. From step 3 on, that covers only the repository.
+Users may already have rendered skills copied into their home directories (for
+example `~/.kimi-code/skills`, or `~/.zcode/skills` once ZCode has a renderer).
+After a revert, re-run the installer from the reverted checkout for each
+affected host (`scripts/install.sh --hosts <host>` or
+`scripts/install.ts --hosts <host>`), or use `xpowers install` once it
+replaces them. The installers replace the files they own, as recorded in the
+manifest (`~/.xpowers/manifest.json`, or `.xpowers-manifest` for ZCode), so the
+installed copies go back to the reverted version.
 
 ## 8. Testing strategy
 
@@ -449,8 +493,14 @@ Extends the existing `node --test tests/*.test.js` and `bun test` suites:
   `normalize` → guard → `respond`, and the verdict must equal the Claude
   verdict for the same command. This reuses the cases from
   `tests/hooks-safety.test.js` and `tests/pi-hooks-pipeline.test.ts`.
-- **Installer parity.** `--dry-run --json` plans from `xpowers install` must
-  equal today's `install.ts`/`install.sh` plans for each host. This extends
+- **Installer parity.** The baseline is the installed result, not a dry-run
+  plan. Neither existing installer can emit a file-level plan: `install.sh`
+  has no `--json` option and rejects it as unknown, and `install.ts --dry-run`
+  returns only host IDs (`{ ok, dryRun, action, hosts }`). For each host, the
+  test runs today's installer (`install.sh` and `install.ts`) and
+  `xpowers install` into separate temporary `HOME` directories with third-party
+  features skipped. It then compares the resulting file trees (paths, file
+  types including symlinks, and contents) and the manifest entries. This extends
   `tests/install-script.test.js`, `zcode-host.test.js`,
   `antigravity-installer.test.js` and `kimi-code-plugin.test.js`.
 - **Optional live smoke.** A manual or nightly script runs one skill step per
