@@ -94,6 +94,16 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-use/04-block-pre-existing-checks.py"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-use/05-context-meter.js",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "Stop": [

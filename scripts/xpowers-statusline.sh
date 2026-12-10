@@ -24,6 +24,20 @@ model=$(sanitize "$(echo "$input" | jq -r '.model.display_name // .model.id // "
 agent=$(sanitize "$(echo "$input" | jq -r '.agent.name // empty')")
 context_pct=$(echo "$input" | jq -r '(.context_window.used_percentage // empty) | tonumber? // empty')
 cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty')
+session_id=$(echo "$input" | jq -r '.session_id // empty')
+
+# Share context % and cost with the PostToolUse meter hook (hooks/post-tool-use/05-context-meter.js).
+# Best effort: never let a cache write break the status line.
+if [[ "$session_id" =~ ^[A-Za-z0-9_-]{1,128}$ ]]; then
+  meter_dir="${XDG_STATE_HOME:-${HOME:-/tmp}/.local/state}/xpowers/meter"
+  {
+    mkdir -p "$meter_dir" &&
+      jq -cn --arg p "$context_pct" --arg c "$cost" '{context_pct: $p, cost_usd: $c}' \
+        > "$meter_dir/$session_id.json.tmp" &&
+      mv -f "$meter_dir/$session_id.json.tmp" "$meter_dir/$session_id.json"
+    find "$meter_dir" -name '*.json' -mtime +7 -delete
+  } >/dev/null 2>&1 || true
+fi
 
 ESC=$'\033'
 parts=()

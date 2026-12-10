@@ -148,6 +148,7 @@ Reusable workflows that make AI coding sessions repeatable and reviewable.
 | **Feature development** | `brainstorming`, `writing-plans`, `executing-plans`, `execute-ralph`, `review-implementation`, `finishing-a-development-branch`, `sre-task-refinement` |
 | **Debugging** | `debugging-with-tools`, `root-cause-tracing`, `fixing-bugs` |
 | **Quality & testing** | `test-driven-development`, `testing-anti-patterns`, `analyzing-test-effectiveness`, `verification-before-completion` |
+| **Context efficiency** | `handling-large-inputs` |
 | **Refactoring** | `refactoring-diagnosis`, `refactoring-design`, `refactoring-safely`, `managing-bd-tasks` |
 | **Collaboration** | `dispatching-parallel-agents`, `writing-skills`, `building-hooks`, `skills-auto-activation` |
 
@@ -201,6 +202,7 @@ See [`docs/pi.md`](docs/pi.md) for details.
 - **Automatic skill activation** suggests relevant workflows from user prompts.
 - **Safety hooks** block destructive commands, secret-file writes, and sensitive direct reads.
 - **Context tracking** records edits during a session.
+- **Context meter** appends one line after each tool call (context used, tokens, cost, elapsed time) and, past ~50% context, reminds the agent to move bulky output to files and `/compact` (Claude Code hook; OpenCode via the context-gauge plugin).
 - **Stop reminders** encourage TDD, verification, and clean commits.
 
 See [HOOKS.md](HOOKS.md) for configuration and troubleshooting.

@@ -1,5 +1,5 @@
 {
-  "_comment": "Skill and agent activation rules for xpowers plugin - 21 skills + 1 agent = 22 total",
+  "_comment": "Skill and agent activation rules for xpowers plugin - 22 skills + 1 agent = 23 total",
   "_schema": {
     "description": "Each skill/agent has type, enforcement, priority, and triggers",
     "type": "process|domain|workflow|agent",
@@ -217,6 +217,19 @@
         "everything.*(works|passes|ready)",
         "(verified|tested|checked).*?(everything|all)",
         "can we.*(merge|commit|ship)"
+      ]
+    }
+  },
+  "handling-large-inputs": {
+    "type": "process",
+    "enforcement": "suggest",
+    "priority": "medium",
+    "promptTriggers": {
+      "keywords": ["pdf", "large file", "huge file", "big file", "log file", "build log", "long output", "context window", "running out of context"],
+      "intentPatterns": [
+        "(read|parse|analy[sz]e|extract|summari[sz]e).*?(pdf|report|filing|log|dump|dataset|csv)",
+        "(large|huge|big|long).*?(file|log|output|document|dataset)",
+        "(context|tokens?).*?(full|limit|running out|too (much|many|large))"
       ]
     }
   },

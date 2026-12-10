@@ -5,6 +5,8 @@
   "dangerThreshold": 0.90,
   "showTokensInToast": true,
   "suggestCompactAt": 0.90,
+  "toolFooter": true,
+  "footerCompactAt": 0.50,
   "modelLimits": {
     "gpt-4": 8192,
     "gpt-4-turbo": 128000,

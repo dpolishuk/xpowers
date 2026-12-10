@@ -29,6 +29,7 @@ Load a skill with `/skill:<name>` or let the model invoke it automatically.
 | `debugging-with-tools` | Systematic debugging workflow |
 | `fixing-bugs` | Complete bug fix workflow |
 | `verification-before-completion` | Evidence-based verification |
+| `handling-large-inputs` | Keep big files, PDFs, and logs on disk; read targeted slices |
 | `review-implementation` | Verify against spec |
 
 ## Task Management

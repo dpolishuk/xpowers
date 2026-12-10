@@ -18,6 +18,8 @@ type ContextGaugeConfig = {
   dangerThreshold?: number         // percentage (0-1), default 0.90
   showTokensInToast?: boolean
   suggestCompactAt?: number        // percentage at which to suggest /compact
+  toolFooter?: boolean             // append a one-line meter to each tool result the model sees
+  footerCompactAt?: number         // percentage (0-1) at which the meter adds the files + /compact hint
   modelLimits?: Record<string, number>  // model name -> context limit in tokens
   defaultLimit?: number            // fallback context limit in tokens
   logDir?: string
@@ -69,6 +71,8 @@ const DEFAULT_CONFIG: Required<ContextGaugeConfig> = {
   dangerThreshold: 0.90,
   showTokensInToast: true,
   suggestCompactAt: 0.90,
+  toolFooter: true,
+  footerCompactAt: 0.50,
   modelLimits: DEFAULT_MODEL_LIMITS,
   defaultLimit: 128000,
   logDir: ".opencode/cache/context-gauge",
@@ -201,24 +205,30 @@ type GaugeState = {
   createdAt: number
   messageContents: Map<string, string>  // partId -> previous content for delta counting
   messageIds: Set<string>
+  reportedContextTokens: number | null  // last assistant step: input + cache read + cache write
+  costByMessage: Map<string, number>    // assistant message id -> recorded cost (USD)
 }
+
+const newState = (contextLimit: number): GaugeState => ({
+  estimatedTokens: 0,
+  messageCount: 0,
+  lastWarnLevel: "none",
+  modelId: null,
+  contextLimit,
+  compactSuggested: false,
+  createdAt: Date.now(),
+  messageContents: new Map(),
+  messageIds: new Set(),
+  reportedContextTokens: null,
+  costByMessage: new Map(),
+})
 
 const sessions = new Map<string, GaugeState>()
 
 const getState = (sessionId: string): GaugeState => {
   let state = sessions.get(sessionId)
   if (!state) {
-    state = {
-      estimatedTokens: 0,
-      messageCount: 0,
-      lastWarnLevel: "none",
-      modelId: null,
-      contextLimit: DEFAULT_CONFIG.defaultLimit,
-      compactSuggested: false,
-      createdAt: Date.now(),
-      messageContents: new Map(),
-      messageIds: new Set(),
-    }
+    state = newState(DEFAULT_CONFIG.defaultLimit)
     sessions.set(sessionId, state)
   }
   return state
@@ -231,6 +241,47 @@ const cleanupOldGaugeSessions = (ttlMs: number = 86400000) => {
       sessions.delete(id)
     }
   }
+}
+
+// ── Meter (Freehand-style status footer) ────────────────────────────────────
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+
+/** Record OpenCode's own per-step usage for an assistant message (tokens arrive when the step finishes). */
+const recordAssistantUsage = (state: GaugeState, message: any): void => {
+  const id = typeof message?.id === "string" ? message.id : undefined
+  if (!id) return
+  // Only a numeric cost counts as recorded; a message that has not reported one yet must not turn "$ n/a" into $0.00.
+  if (typeof message.cost === "number" && Number.isFinite(message.cost)) state.costByMessage.set(id, message.cost)
+  const tokens = message.tokens
+  if (!tokens) return
+  const context = num(tokens.input) + num(tokens.cache?.read) + num(tokens.cache?.write)
+  if (context > 0) state.reportedContextTokens = context
+}
+
+/**
+ * One line, state only, e.g.
+ *   [xpowers meter] context 84k tokens (42% of 200k) | $1.84 | 6.3 min
+ * Context comes from OpenCode's recorded usage of the last finished step, or the text estimate
+ * (marked "~") before any step has finished. Past footerCompactAt it adds the files + /compact hint.
+ */
+const formatMeter = (state: GaugeState, compactAt: number, now: number = Date.now()): string => {
+  const reported = state.reportedContextTokens
+  const tokens = reported ?? state.estimatedTokens
+  const usage = state.contextLimit > 0 ? tokens / state.contextLimit : 0
+  const parts = [
+    `context ${reported === null ? "~" : ""}${formatNumber(tokens)} tokens (${Math.round(usage * 100)}% of ${formatNumber(state.contextLimit)})`,
+  ]
+  let cost = 0
+  for (const value of state.costByMessage.values()) cost += value
+  // A recorded zero cost is real data ($0.00); "$ n/a" is only for sessions with no recorded cost at all.
+  parts.push(state.costByMessage.size > 0 ? `$${cost.toFixed(2)}` : "$ n/a")
+  parts.push(`${((now - state.createdAt) / 60000).toFixed(1)} min`)
+  let line = `[xpowers meter] ${parts.join(" | ")}`
+  if (usage >= compactAt) {
+    line += ` | context past ${Math.round(compactAt * 100)}%: send long output to files and read slices with grep/tail (handling-large-inputs); run /compact at the next task boundary`
+  }
+  return line
 }
 
 // ── Plugin ──────────────────────────────────────────────────────────────────
@@ -259,17 +310,7 @@ const xpowersContextGaugePlugin: Plugin = async (ctx) => {
 
       if (event.type === "session.created" && sessionId) {
         // Reset state for new session
-        sessions.set(sessionId, {
-          estimatedTokens: 0,
-          messageCount: 0,
-          lastWarnLevel: "none",
-          modelId: null,
-          contextLimit: config.defaultLimit,
-          compactSuggested: false,
-          createdAt: Date.now(),
-          messageContents: new Map(),
-          messageIds: new Set(),
-        })
+        sessions.set(sessionId, newState(config.defaultLimit))
         return
       }
 
@@ -279,6 +320,7 @@ const xpowersContextGaugePlugin: Plugin = async (ctx) => {
         state.messageCount = Math.min(state.messageCount, 4) // summary + system + few messages
         state.lastWarnLevel = "none"
         state.compactSuggested = false
+        state.reportedContextTokens = null
 
         await showToast(
           ctx.client,
@@ -305,6 +347,9 @@ const xpowersContextGaugePlugin: Plugin = async (ctx) => {
         if (messageId && !state.messageIds.has(messageId)) {
           state.messageIds.add(messageId)
           state.messageCount++
+        }
+        if (message?.role === "assistant") {
+          recordAssistantUsage(state, message)
         }
         if (part?.type === "text" || part?.type === "reasoning") {
           const previous = state.messageContents.get(part.id) ?? ""
@@ -415,6 +460,18 @@ const xpowersContextGaugePlugin: Plugin = async (ctx) => {
 
     // ── Monitor bash commands for model switches ───────────────────────────
     "tool.execute.after": async (input, output) => {
+      // Append the meter to what the model sees. Best effort: never break a tool result.
+      try {
+        if (config.toolFooter && output && typeof output.output === "string") {
+          const sessionId = (input as any).sessionID
+          if (sessionId) {
+            output.output = `${output.output}\n\n${formatMeter(getState(sessionId), config.footerCompactAt)}`
+          }
+        }
+      } catch {
+        // The meter is informational only.
+      }
+
       // Detect if a bash command changed the model
       if (input.tool === "bash" && output.metadata?.exit === 0) {
         const command = String((input.args as any)?.command ?? "")
