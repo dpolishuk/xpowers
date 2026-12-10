@@ -201,8 +201,8 @@
         },
         "pi": {
           "kind": "native",
-          "tool": "subagent",
-          "usage": "subagent tool (pi-subagents)"
+          "tool": "xpowers_subagent",
+          "usage": "xpowers_subagent tool (routed by the XPowers Pi extension via type, agent and model)"
         },
         "zcode": {
           "kind": "unsupported",
@@ -246,9 +246,9 @@
           "note": "No wake-up scheduling."
         },
         "pi": {
-          "kind": "native",
-          "tool": "Ralph dashboard loop",
-          "usage": "Pi Ralph dashboard loop"
+          "kind": "unsupported",
+          "note": "No wake-up scheduling. The Ralph dashboard (update_ralph_state) only displays progress; use the execute-ralph loop instead.",
+          "fallback_skill": "execute-ralph"
         },
         "zcode": {
           "kind": "unsupported",
@@ -374,8 +374,8 @@
         },
         "kimi_code": {
           "kind": "native",
-          "tool": "AGENTS.md",
-          "usage": "AGENTS.md context file"
+          "tool": "sessionStart",
+          "usage": "kimi.plugin.json sessionStart loads the using-hyper skill. Needs the plugin registered with kimi plugin install; the skills-only fallback install has no session bootstrap and loads nothing at session start."
         },
         "codex": {
           "kind": "unsupported",

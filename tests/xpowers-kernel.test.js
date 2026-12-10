@@ -90,6 +90,27 @@ test("cells the design marks 'to verify' stay unverified, not invented", () => {
   ])
 })
 
+test("Pi bindings name the real extension tools", () => {
+  const source = fs.readFileSync(path.join(repoRoot, ".pi", "extensions", "xpowers", "index.ts"), "utf8")
+  const { dispatch, schedule } = loadRegistry().capabilities
+  assert.equal(dispatch.bindings.pi.tool, "xpowers_subagent")
+  assert.match(source, /name: "xpowers_subagent"/)
+  // update_ralph_state only renders a dashboard; Pi has no wake-up scheduler.
+  assert.match(source, /name: "update_ralph_state"/)
+  assert.equal(schedule.bindings.pi.kind, "unsupported")
+  assert.equal(schedule.bindings.pi.fallback_skill, "execute-ralph")
+})
+
+test("Kimi Code bootstrap is the plugin sessionStart, with the fallback limitation stated", () => {
+  const plugin = JSON.parse(fs.readFileSync(path.join(repoRoot, "kimi.plugin.json"), "utf8"))
+  const binding = loadRegistry().capabilities.bootstrap.bindings.kimi_code
+  assert.equal(plugin.sessionStart.skill, "using-hyper")
+  assert.equal(binding.tool, "sessionStart")
+  assert.match(binding.usage, /using-hyper/)
+  assert.match(binding.usage, /fallback/)
+  assert.doesNotMatch(binding.usage, /AGENTS\.md/)
+})
+
 test("hosts without hooks report guards as advisory", () => {
   const { guard } = loadRegistry().capabilities
   for (const host of ["codex", "gemini", "antigravity", "zcode"]) {
@@ -221,6 +242,83 @@ test("xpowers hosts honours KIMI_CODE_HOME, ~/.kimi fallback and the install man
   assert.equal(byId.kimi_code.targetDir, path.join(home, "kc"))
   assert.equal(byId.claude.installed, true)
   assert.equal(byId.claude.installedVersion, "2.14.2")
+})
+
+test("xpowers hosts recognizes installs made by scripts/install.sh (per-host markers)", (t) => {
+  const { home, env } = sandbox(t, { dirs: [".claude", ".codex", ".zcode", ".config/agents", ".pi/agent"] })
+  fs.writeFileSync(path.join(home, ".claude", ".xpowers-version"), "2.15.0\n")
+  fs.writeFileSync(path.join(home, ".codex", ".xpowers-version"), "2.15.0\n")
+  fs.writeFileSync(path.join(home, ".zcode", ".xpowers-manifest"), "# .xpowers-manifest\nskills/a/\n")
+  fs.writeFileSync(path.join(home, ".config", "agents", ".xpowers-version"), "")
+  fs.writeFileSync(path.join(home, ".pi", "agent", ".xpowers-version"), "2.14.0")
+  const { json } = runJson(["hosts"], env)
+  const byId = Object.fromEntries(json.hosts.map((h) => [h.id, h]))
+  assert.equal(byId.claude.installed, true)
+  assert.equal(byId.claude.installedVersion, "2.15.0")
+  assert.equal(byId.claude.installSource, "install.sh")
+  assert.equal(byId.codex.installed, true)
+  assert.equal(byId.codex.installedVersion, "2.15.0")
+  assert.equal(byId.zcode.installed, true)
+  assert.equal(byId.zcode.installedVersion, null)
+  assert.equal(byId.kimi.installed, true)
+  assert.equal(byId.kimi.installedVersion, null)
+  assert.equal(byId.pi.installedVersion, "2.14.0")
+  assert.equal(byId.opencode.installed, false)
+  assert.equal(byId.opencode.installSource, null)
+  assert.equal(byId.gemini.installed, false)
+  const text = run(["hosts"], env)
+  assert.match(text.stdout, /codex\s+Codex CLI\s+yes\s+2\.15\.0/)
+})
+
+test("xpowers hosts prefers the JSON manifest entry over install.sh markers", (t) => {
+  const { home, env } = sandbox(t, { dirs: [".claude", ".xpowers"] })
+  fs.writeFileSync(path.join(home, ".claude", ".xpowers-version"), "2.0.0")
+  fs.writeFileSync(path.join(home, ".xpowers", "manifest.json"), JSON.stringify({
+    version: "2.15.0", hosts: { claude: { targetDir: path.join(home, ".claude"), files: [] } }, features: {},
+  }))
+  const { json } = runJson(["hosts", "--host", "claude"], env)
+  assert.equal(json.hosts[0].installedVersion, "2.15.0")
+  assert.equal(json.hosts[0].installSource, "manifest.json")
+})
+
+test("Codex home and detection follow install.sh: ~/.codex, then an existing ~/.agents", (t) => {
+  let sb = sandbox(t, { dirs: [".agents/skills"] })
+  let { json } = runJson(["hosts", "--host", "codex"], sb.env)
+  assert.equal(json.hosts[0].detected, true)
+  assert.equal(json.hosts[0].targetDir, path.join(sb.home, ".agents"))
+  fs.writeFileSync(path.join(sb.home, ".agents", ".xpowers-version"), "2.15.0")
+  ;({ json } = runJson(["hosts", "--host", "codex"], sb.env))
+  assert.equal(json.hosts[0].installed, true)
+
+  sb = sandbox(t, { dirs: [".agents", ".codex"] })
+  ;({ json } = runJson(["hosts", "--host", "codex"], sb.env))
+  assert.equal(json.hosts[0].targetDir, path.join(sb.home, ".codex"))
+
+  sb = sandbox(t)
+  ;({ json } = runJson(["hosts", "--host", "codex"], sb.env))
+  assert.equal(json.hosts[0].detected, false)
+  assert.equal(json.hosts[0].targetDir, path.join(sb.home, ".codex"))
+})
+
+test("Kimi Code CLI detection counts an existing KIMI_CODE_HOME; the Bun installer's detect() is unchanged", (t) => {
+  const { home, env } = sandbox(t, { dirs: ["kc"] })
+  const kc = path.join(home, "kc")
+  let { json } = runJson(["hosts", "--host", "kimi_code"], env)
+  assert.equal(json.hosts[0].detected, false)
+  ;({ json } = runJson(["hosts", "--host", "kimi_code"], { ...env, KIMI_CODE_HOME: kc }))
+  assert.equal(json.hosts[0].detected, true)
+  assert.equal(json.hosts[0].targetDir, kc)
+  ;({ json } = runJson(["hosts", "--host", "kimi_code"], { ...env, KIMI_CODE_HOME: path.join(home, "missing") }))
+  assert.equal(json.hosts[0].detected, false)
+  ;({ json } = runJson(["hosts", "--host", "kimi_code"], { ...env, KIMI_CODE_HOME: "" }))
+  assert.equal(json.hosts[0].detected, false)
+
+  // scripts/install.ts uses adapter.detect(); it must not pick up KIMI_CODE_HOME or ~/.agents.
+  const sandboxed = spawnSync(process.execPath, ["-e", `
+    const { getAdapter } = require(${JSON.stringify(path.join(repoRoot, "kernel", "adapters"))})
+    process.stdout.write(String(getAdapter("kimi_code").detect()))
+  `], { encoding: "utf8", env: { ...env, KIMI_CODE_HOME: kc } })
+  assert.equal(sandboxed.stdout, "false")
 })
 
 test("xpowers hosts --host filters and prints a table without --json", (t) => {

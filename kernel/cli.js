@@ -2,7 +2,7 @@
 const { existsSync } = require("node:fs")
 const { ADAPTERS, HOST_IDS, getAdapter } = require("./adapters")
 const { loadRegistry, getBinding, bindingText } = require("./capabilities")
-const { runDoctor, readManifest, repoVersion } = require("./doctor")
+const { runDoctor, readManifest, repoVersion, hostInstallState, detectHost } = require("./doctor")
 
 const USAGE = `Usage: xpowers <command> [options]
 
@@ -56,13 +56,11 @@ const hostsCommand = (args) => {
   const adapters = args.host ? [getAdapter(args.host)] : ADAPTERS
   const hosts = adapters.map((adapter) => {
     const targetDir = adapter.targetDir()
-    const entry = manifest?.hosts?.[adapter.id]
     return {
       id: adapter.id,
       name: adapter.name,
-      detected: Boolean(adapter.detect()),
-      installed: Boolean(entry),
-      installedVersion: entry ? manifest.version || null : null,
+      detected: detectHost(adapter),
+      ...hostInstallState(adapter, manifest),
       targetDir,
       targetExists: existsSync(targetDir),
       delivery: adapter.delivery,

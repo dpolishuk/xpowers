@@ -22,6 +22,38 @@ const readManifest = () => {
   }
 }
 
+// scripts/install.sh records an install per host home as `.xpowers-version` and
+// `.xpowers-manifest` (not in ~/.xpowers/manifest.json). Gemini and Antigravity
+// install through their plugin registries and leave no marker in a home.
+const SHELL_MARKER_HOSTS = ["claude", "opencode", "kimi", "kimi_code", "codex", "pi", "zcode"]
+
+const readMarker = (file) => {
+  try {
+    return readFileSync(file, "utf8").trim() || null
+  } catch {
+    return null
+  }
+}
+
+// Install state for one adapter: the JSON manifest entry wins, then the shell
+// installer's per-host markers in the adapter's target directory.
+const hostInstallState = (adapter, manifest) => {
+  const entry = manifest?.hosts?.[adapter.id]
+  if (entry) return { installed: true, installedVersion: manifest.version || null, installSource: "manifest.json" }
+  if (SHELL_MARKER_HOSTS.includes(adapter.id)) {
+    const dir = adapter.targetDir()
+    const version = join(dir, ".xpowers-version")
+    if (existsSync(version) || existsSync(join(dir, ".xpowers-manifest"))) {
+      return { installed: true, installedVersion: readMarker(version), installSource: "install.sh" }
+    }
+  }
+  return { installed: false, installedVersion: null, installSource: null }
+}
+
+// CLI detection: adapters may widen `detect` with `cliDetect` to match scripts/install.sh
+// without changing what scripts/install.ts detects.
+const detectHost = (adapter) => Boolean((adapter.cliDetect || adapter.detect)())
+
 const check = (id, status, message, details) => ({ id, status, message, ...(details ? { details } : {}) })
 
 const checkTools = () => {
@@ -138,7 +170,7 @@ const checkHostIdentity = () => {
 
 const checkHost = (hostId) => {
   const adapter = getAdapter(hostId)
-  const detected = adapter.detect()
+  const detected = detectHost(adapter)
   const targetDir = adapter.targetDir()
   return [
     check(`host:${hostId}`, detected ? "ok" : "info", detected ? `${adapter.name} detected` : `${adapter.name} not detected`),
@@ -162,4 +194,4 @@ const runDoctor = ({ host } = {}) => {
   return { ok: summary.fail === 0, version: repoVersion(), host: host || null, summary, checks }
 }
 
-module.exports = { runDoctor, readManifest, repoVersion, ADAPTERS }
+module.exports = { runDoctor, readManifest, repoVersion, hostInstallState, detectHost, ADAPTERS }

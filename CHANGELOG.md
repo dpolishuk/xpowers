@@ -5,7 +5,7 @@ All notable changes to XPowers are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **`xpowers` CLI, read-only kernel** (`bin/xpowers`, step 1 of the CLI kernel design): `hosts`, `caps`, `bind` and `doctor`, all with `--json` and `--host <id>`. Host descriptors moved from `scripts/install.ts` into `kernel/adapters/*` (installer behavior unchanged), and `kernel/capabilities.yaml` records the capability-to-binding matrix for all nine harnesses, with unconfirmed cells marked `unverified`. Gemini and Antigravity `dispatch` is recorded as unsupported: their MCP `agents-server` returns agent prompt text and does not launch subagents.
+- **`xpowers` CLI, read-only kernel** (`bin/xpowers`, step 1 of the CLI kernel design): `hosts`, `caps`, `bind` and `doctor`, all with `--json` and `--host <id>`. Host descriptors moved from `scripts/install.ts` into `kernel/adapters/*` (installer behavior unchanged), and `kernel/capabilities.yaml` records the capability-to-binding matrix for all nine harnesses, with unconfirmed cells marked `unverified`. `hosts` also recognizes installs made by `scripts/install.sh` (per-host `.xpowers-version` / `.xpowers-manifest` markers), resolves the Codex home like `install.sh` (`~/.codex`, else an existing `~/.agents`), and counts an existing `KIMI_CODE_HOME` when detecting Kimi Code (CLI only; `install.ts` detection is unchanged). Pi `dispatch` is `xpowers_subagent`, Pi `schedule` is unsupported (the Ralph dashboard does not schedule; use `execute-ralph`), and Kimi Code `bootstrap` is the plugin `sessionStart`. Gemini and Antigravity `dispatch` is recorded as unsupported: their MCP `agents-server` returns agent prompt text and does not launch subagents.
 
 ## [2.15.0] - 2026-12-09
 

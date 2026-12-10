@@ -78,7 +78,7 @@ capabilities:
           No subagent launch. Antigravity imports .gemini-extension, whose MCP agents-server
           agent_* tools take no arguments and only return the agent prompt text (agent.content).
           Prose fallback: fetch the agent prompt and follow it in the current session.
-      pi: { kind: native, tool: subagent, usage: "subagent tool (pi-subagents)" }
+      pi: { kind: native, tool: xpowers_subagent, usage: "xpowers_subagent tool (routed by the XPowers Pi extension via type, agent and model)" }
       zcode:
         kind: unsupported
         note: >-
@@ -97,7 +97,7 @@ capabilities:
       codex: { kind: unsupported, note: "No wake-up scheduling." }
       gemini: { kind: unsupported, note: "No wake-up scheduling." }
       antigravity: { kind: unsupported, note: "No wake-up scheduling." }
-      pi: { kind: native, tool: "Ralph dashboard loop", usage: "Pi Ralph dashboard loop" }
+      pi: { kind: unsupported, note: "No wake-up scheduling. The Ralph dashboard (update_ralph_state) only displays progress; use the execute-ralph loop instead.", fallback_skill: execute-ralph }
       zcode: { kind: unsupported, note: "No wake-up scheduling." }
 
   task:
@@ -135,7 +135,7 @@ capabilities:
       claude: { kind: native, tool: SessionStart, usage: "SessionStart hook (hooks/session-start.sh)" }
       opencode: { kind: native, tool: "OpenCode plugin", usage: "OpenCode plugin" }
       kimi: { kind: unknown, unverified: true, note: to verify }
-      kimi_code: { kind: native, tool: AGENTS.md, usage: "AGENTS.md context file" }
+      kimi_code: { kind: native, tool: sessionStart, usage: "kimi.plugin.json sessionStart loads the using-hyper skill. Needs the plugin registered with kimi plugin install; the skills-only fallback install has no session bootstrap and loads nothing at session start." }
       codex: { kind: unsupported, note: "No session bootstrap today; the design plans a rendered preamble (migration steps 2-4)." }
       gemini: { kind: native, tool: GEMINI.md, usage: "GEMINI.md context file" }
       antigravity: { kind: native, tool: GEMINI.md, usage: "GEMINI.md context file (imported .gemini-extension)" }

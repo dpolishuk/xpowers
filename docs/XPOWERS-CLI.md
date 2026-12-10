@@ -1,6 +1,6 @@
 # `xpowers` CLI (read-only kernel)
 
-`bin/xpowers` is step 1 of the [CLI kernel design](plans/2026-12-09-xpowers-cli-kernel-design.md):
+`bin/xpowers` is step 1 of the [CLI kernel design](https://github.com/dpolishuk/xpowers/blob/docs/xpowers-cli-kernel-design/docs/plans/2026-12-09-xpowers-cli-kernel-design.md):
 a read-only CLI over the shared harness adapters (`kernel/adapters/*`) and the
 capability registry (`kernel/capabilities.yaml`). It never writes files. It runs on
 Node 18+ (plain CommonJS, no build step, no Bun needed).
@@ -46,6 +46,14 @@ for every adapter) and snapshots `xpowers caps --json` in
 `UPDATE_SNAPSHOTS=1 node --test tests/xpowers-kernel.test.js`.
 
 ## Adapters
+
+`xpowers hosts` reports a host as installed from its entry in `~/.xpowers/manifest.json`
+(written by `scripts/install.ts`) or, failing that, from the `.xpowers-version` /
+`.xpowers-manifest` markers `scripts/install.sh` leaves in the host's target directory
+(`installSource` says which). Codex resolves its home like `install.sh`: `~/.codex`,
+else an existing `~/.agents`, else `~/.codex`. Kimi Code detection also counts an
+existing `KIMI_CODE_HOME`; that only widens what the CLI reports, `scripts/install.ts`
+detection is unchanged.
 
 `kernel/adapters/<host>.js` holds each host's descriptor: id, name, `detect()`,
 `targetDir()`, copy `sources`, `availableFeatures`, `delivery`, `bootstrap` and which
