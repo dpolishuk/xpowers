@@ -352,6 +352,8 @@ function sourceFixture(t) {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), "xpowers-zcode-source-"))
   t.after(() => fs.rmSync(source, { recursive: true, force: true }))
   fs.cpSync(path.join(repoRoot, "scripts"), path.join(source, "scripts"), { recursive: true })
+  // install.ts imports host descriptors from kernel/adapters.
+  fs.cpSync(path.join(repoRoot, "kernel"), path.join(source, "kernel"), { recursive: true })
   fs.mkdirSync(path.join(source, ".claude-plugin"))
   fs.copyFileSync(path.join(repoRoot, ".claude-plugin/plugin.json"), path.join(source, ".claude-plugin/plugin.json"))
   fs.symlinkSync(path.join(repoRoot, "node_modules"), path.join(source, "node_modules"))

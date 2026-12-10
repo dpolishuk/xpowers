@@ -2,7 +2,7 @@ const js = require("@eslint/js")
 
 module.exports = [
   {
-    files: ["tests/**/*.js", "scripts/**/*.js", "hooks/**/*.js"],
+    files: ["tests/**/*.js", "scripts/**/*.js", "hooks/**/*.js", "kernel/**/*.js", "bin/xpowers"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",

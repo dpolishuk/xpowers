@@ -7,13 +7,14 @@
     "test": "tests"
   },
   "bin": {
-    "tm": "scripts/tm"
+    "tm": "scripts/tm",
+    "xpowers": "bin/xpowers"
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:pi-smoke": "bun test tests/pi-smoke.test.ts",
     "test:ci-local": "npm run test && bun test tests/pi-agent-routing.test.ts tests/install-script.test.js tests/pi-smoke.test.ts",
-    "lint": "eslint tests/*.test.js scripts/*.js hooks/**/*.js"
+    "lint": "eslint tests/*.test.js scripts/*.js hooks/**/*.js kernel/*.js kernel/adapters/*.js bin/xpowers"
   },
   "repository": {
     "type": "git",

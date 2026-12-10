@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// XPowers CLI kernel. See docs/XPOWERS-CLI.md.
+process.exitCode = require("../kernel/cli.js").main(process.argv.slice(2))
